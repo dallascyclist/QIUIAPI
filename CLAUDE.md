@@ -32,7 +32,7 @@ QIUI-API is an **Objective-C iOS demo app** for the QIUI OpenAPI platform. It de
 
 ```
 HOME/二代钥匙盒/          # UI layer ("2nd Gen Key Pod")
-  VIEW CONTROLLER/        # APIHomeViewController (main 7-button workflow)
+  VIEW CONTROLLER/        # APIHomeViewController (main 8-button workflow + XIB)
                           # APIBuletoothListViewController (BLE scan/select)
   VIEW/                   # BuletoothListCell (table cell + XIB)
 
@@ -45,28 +45,76 @@ Manager/
 
 ### Data Flow
 
-The app follows a strict sequential workflow (buttons 1-7 in `APIHomeViewController`):
+The app follows a strict sequential workflow (buttons 1–8 in `APIHomeViewController`):
 
-1. **Get Platform Token** → OAuth2 client_credentials → stores `platformApiToken`
-2. **Select BLE Device** → Push to scanner, notification returns `bluetoothAddress` + `peripheral`
-3. **Bind Device** → POST MAC address to cloud → stores `serialNumber`, `typeId`
-4. **Query Device** → Fetch device metadata from cloud
-5. **Get Device Token** → Exchange for `deviceToken`, then initiates BLE connection
-6. **Unlock** → Fetch command from API → send via BLE write to `FFF1`
+1. **Get Platform Token** → OAuth2 `client_credentials` → stores `platformApiToken`
+2. **Scan Devices** → Push to BLE scanner, notification returns `bluetoothAddress` + `peripheral`
+3. **Bind Device** → POST MAC address to cloud → stores `serialNumber`, `typeId` (skip if already bound)
+4. **Query Device** → Fetch device metadata from cloud (use this instead of Bind for already-bound devices)
+5. **Connect + Handshake** → BLE connect → fetch device token → **Gen3 BLE handshake** (see below) → session validated
+6. **Unlock** → Fetch unlock command from API → write to BLE → read response → decrypt via API
 7. **Lock** → Same pattern as unlock
+8. **Disconnect** → Cancel all BLE connections
+
+### Gen3 BLE Handshake Protocol
+
+The device (Cag Ink III, typeId 10) requires a **challenge-response handshake** before lock/unlock commands are accepted. This happens automatically in Step 5:
+
+```
+App                         Cloud API                      BLE Device
+ |                              |                              |
+ |-- buildCellMatePro4GTokenCmd -->|                           |
+ |<-- hex token command --------|                              |
+ |                              |                              |
+ |-- write hex bytes to 36F5 -------------------------------->|
+ |<-- notification on 36F6 (device response) -----------------|
+ |                              |                              |
+ |-- decryBluetoothCommand ---->|                              |
+ |   (lockCommand + serialNum)  |                              |
+ |<-- {battery, isUnlocking} ---|                              |
+ |                              |                              |
+ | Token is now "active" — lock/unlock API calls will succeed  |
+```
+
+**Key details:**
+- The token hex string from the API is a **BLE command**, not just an auth token — it must be written to the device as raw bytes (hex-to-NSData conversion)
+- The device responds via BLE notification on characteristic `36F6`
+- That response is sent to `decryBluetoothCommand` API which validates the session and returns device state
+- Without this handshake, lock/unlock API calls fail with error 500031 "device token invalid"
+- Lock/unlock commands follow the same pattern: API returns hex command → write to BLE → read response → decrypt
+
+**State tracking:** `BLEPendingOperation` enum tracks what the app is waiting for (`BLEPendingTokenHandshake`, `BLEPendingUnlock`, `BLEPendingLock`). The `readData:` delegate routes BLE responses to `sendDecryptCommand:` based on this state.
 
 ### Key Communication Patterns
 
 - **BLE Manager** uses `HKBabyBluetoothManageDelegate` protocol for connection/data callbacks
+- **BLE Read** delegate method `readData:` receives NSData from device notifications on read characteristic
 - **Device Selection** uses `NSNotificationCenter` (notification name: `connectToySynchronize`)
 - **API calls** use AFNetworking with manual `NSMutableURLRequest` construction and `SBJson5Writer` for serialization
+- **Progress HUD** (`MBProgressHUD`) shows status during multi-step BLE handshake: "Connecting..." → "Fetching token..." → "BLE handshake..." → "Validating session..."
 
-### BLE Details
+### BLE Details (Gen3 — Cag Ink III)
 
-- Service UUID: `FFF0`, Write: `FFF1`, Read: `FFF2`
+- Service UUID: `FEE7`, Write: `36F5`, Read: `36F6`
+- Data format: hex strings from API must be converted to raw bytes via `dataFromHexString:`; BLE responses converted back via `hexStringFromData:`
 - Device filter prefixes: `qiui`, `QIUI`, `OKU`, `FEE7`, `FFF0`, `A6ED0201`, `FDAA`, `FEE5`
 - Write type: `CBCharacteristicWriteWithoutResponse`
 - MAC address extracted from manufacturer data in advertisement (byte ordering varies by typeId)
+- **Note**: Gen2 KeyPod devices use different UUIDs (`FFF0`/`FFF1`/`FFF2`) — this app currently targets Gen3 only
+
+### API Endpoints (CellMate / Gen3)
+
+| Key | Endpoint Path |
+|-----|---------------|
+| `getToken` | `/system/api/device/common/getPlatformApiToken` |
+| `addDevice` | `/system/api/platform/device/addDeviceInfo` |
+| `queryDevice` | `/system/api/platform/device/queryDeviceInfo` |
+| `getDeviceToken` | `/system/api/device/cellMate/bluetooth/buildCellMatePro4GTokenCmd` |
+| `getUnlockCmd` | `/system/api/device/cellMate/bluetooth/buildCellMatePro4GUnLockCmd` |
+| `getLockCmd` | `/system/api/device/cellMate/bluetooth/buildCellMatePro4GLockCmd` |
+| `decryptCmd` | `/system/api/device/cellMate/decryBluetoothCommand` |
+
+**Note**: Earlier code used KeyPod endpoints (`keyPod/getKeyPodUnlockCmd` etc.) which are for a different product line. CellMate endpoints are required for Gen3/Cag Ink devices.
 
 ## API Configuration
 
@@ -76,6 +124,8 @@ The app follows a strict sequential workflow (buttons 1-7 in `APIHomeViewControl
 - All endpoints require `Environment` header (`TEST`, `PRODUCT`, etc.)
 - Authenticated endpoints require `Authorization` header with `platformApiToken`
 - API responses use `code: "200"` for success (string comparison, not integer)
+- **Error response format inconsistency**: Success responses use `"message"` key, error responses sometimes use `"msg"` key. Always check both: `json[@"message"] ?: json[@"msg"]`
+- **Decrypt API** uses `code: 0` for success (not `200`), so check for both
 
 ## Dependencies (CocoaPods)
 
@@ -91,5 +141,7 @@ The app follows a strict sequential workflow (buttons 1-7 in `APIHomeViewControl
 - **Chinese folder names**: Directory names use Chinese characters (蓝牙 = Bluetooth, AES加密方式 = AES encryption, Json处理 = JSON handling, 二代钥匙盒 = 2nd Gen Key Pod). Use exact names in file paths.
 - **Encryption disabled**: AES encryption for Bluetooth addresses was intentionally removed (commit "取消加解密"). The `EncryptedBluetoothAddress()` function exists but its output is not used — plain MAC addresses are sent instead.
 - **Bilingual logging**: Both `APIHomeViewController` and `HKBabyBluetoothManager` use English `[BLE]`/`[HTTP]` prefix logging. The localization helper `L()` supports `en` and `zh-Hans`.
+- **XIB outlet mismatch**: The XIB has 8 buttons but only 7 `btn` IBOutlets (`btn1`–`btn7`). Button 4 (visual, "Query Device") has `selectorBtn4` action but NO `btn4` outlet — `btn4` outlet is wired to visual button 5 instead. **Do not set button titles via outlets** — use the XIB directly or find buttons by tag/action. The `selectorBtnN:` actions ARE correctly wired 1:1.
 - **Unused code**: `ViewController.h/m` (root) is unused. `Classes/JTNavigationController/` is empty.
 - **API documentation**: `Docs/` contains 18 PDF files covering each API endpoint (API Token, Lock, Unlock, MQTT, Scheduled operations, etc.).
+- **Developer portal**: Gen3 documentation at `https://developers.qiuitoy.com/Gen3Home` (SPA, requires browser to render). Reference iOS repo: `github.com/GZguanshiwei/QIUIAPI`.
