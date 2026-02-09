@@ -20,6 +20,7 @@ isPhoneX = [[UIApplication sharedApplication] delegate].window.safeAreaInsets.bo
 #import "HKBabyBluetoothManager.h"
 #import "AESCipher.h"
 #import "APIBuletoothListViewController.h"
+#import "QIUILocalization.h"
 
 #pragma mark - API Endpoint Configuration
 NSString *EncryptedBluetoothAddress(NSString *plainAddress) {
@@ -47,48 +48,6 @@ static NSDictionary *APIEndpoints() {
     };
 }
 
-#pragma mark - Localized Strings
-
-#define API_LANG_KEY @"en"
-
-static NSDictionary *LocalizedMessages() {
-    return @{
-        @"en": @{
-            @"checkNetwork": @"Please check your network connection.",
-            @"connectionSuccess": @"Connection successful.",
-            @"connectionFailed": @"Connection failed.",
-            @"disconnect": @"Disconnected from device.",
-            @"deviceInfoError": @"Unable to fetch device info.",
-            @"tokenFetched": @"Token fetched successfully.",
-            @"deviceTokenTitle": @"Device Token",
-            @"apiTokenTitle": @"API TOKEN",
-            @"ok": @"OK",
-            @"deviceInfoTitle": @"Device Info",
-            @"addDeviceInfoError": @"Failed to add device info.",
-            @"getTokenError": @"Failed to retrieve token."
-        },
-        @"zh-Hans": @{
-            @"checkNetwork": @"请检查网络连接是否正常",
-            @"connectionSuccess": @"连接成功",
-            @"connectionFailed": @"连接失败",
-            @"disconnect": @"设备已断开",
-            @"deviceInfoError": @"获取设备信息失败",
-            @"tokenFetched": @"获取 Token 成功",
-            @"deviceTokenTitle": @"设备 TOKEN",
-            @"apiTokenTitle": @"API TOKEN",
-            @"ok": @"确认",
-            @"deviceInfoTitle": @"设备信息",
-            @"addDeviceInfoError": @"添加设备信息失败",
-            @"getTokenError": @"获取令牌失败"
-        }
-    };
-}
-
-static NSString *L(NSString *key) {
-    NSString *lang = [[NSLocale preferredLanguages].firstObject lowercaseString];
-    NSDictionary *langDict = LocalizedMessages()[lang] ?: LocalizedMessages()[API_LANG_KEY];
-    return langDict[key] ?: key;
-}
 typedef NS_ENUM(NSInteger, BLEPendingOperation) {
     BLEPendingNone = 0,
     BLEPendingTokenHandshake,
@@ -159,9 +118,9 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
     _babyMgr.serverUUIDString = @"FEE7";
     _babyMgr.writeUUIDString = @"36F5";
     _babyMgr.readUUIDString = @"36F6";
-    NSLog(@"[BLE] %@ — peripheral: %@ (state=%ld)", L(@"connectionSuccess"), _peripheral.name, (long)_peripheral.state);
+    NSLog(@"[BLE] %@ — peripheral: %@ (state=%ld)", L(@"api.connectionSuccess"), _peripheral.name, (long)_peripheral.state);
 
-    [self showProgress:@"Connected.\nFetching device token..."];
+    [self showProgress:L(@"hud.fetchingToken")];
     [self fetchDeviceToken];
 }
 
@@ -202,7 +161,7 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
 
         if (error) {
             NSLog(@"[HTTP] Device token network error: %@", error.localizedDescription);
-            [self showAlert:L(@"getTokenError") message:error.localizedDescription];
+            [self showAlert:L(@"api.getTokenError") message:error.localizedDescription];
             return;
         }
 
@@ -219,13 +178,13 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
                 ([tokenData isKindOfClass:[NSString class]] && [tokenData length] == 0)) {
                 NSLog(@"[HTTP] Device token is null/empty");
                 _deviceToken = nil;
-                [self showAlert:L(@"deviceTokenTitle") message:@"Connected but no device token returned. Device may need activation."];
+                [self showAlert:L(@"api.deviceTokenTitle") message:L(@"cmd.noTokenReturned")];
             } else {
                 _deviceToken = [NSString stringWithFormat:@"%@", tokenData];
                 NSLog(@"[HTTP] Device token: '%@' (len=%lu) — writing to BLE...",
                       _deviceToken, (unsigned long)_deviceToken.length);
 
-                [self showProgress:@"Token received.\nBLE handshake..."];
+                [self showProgress:L(@"hud.bleHandshake")];
 
                 // Write token command to BLE device for handshake
                 _pendingBLEOperation = BLEPendingTokenHandshake;
@@ -234,9 +193,9 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
                 [_babyMgr write:cmdData];
             }
         } else {
-            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"getTokenError");
+            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"api.getTokenError");
             NSLog(@"[HTTP] Get token error: code=%@, msg=%@", state, msg);
-            [self showAlert:L(@"getTokenError") message:[NSString stringWithFormat:@"Code: %@\n%@", state, msg]];
+            [self showAlert:L(@"api.getTokenError") message:[NSString stringWithFormat:@"Code: %@\n%@", state, msg]];
         }
     }] resume];
 }
@@ -253,14 +212,14 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
         return;
     }
 
-    [self showProgress:@"Device responded.\nValidating session..."];
+    [self showProgress:L(@"hud.validating")];
     [self sendDecryptCommand:hexResponse];
 }
 
 - (void)connectFailed {
-    NSLog(@"[BLE] %@", L(@"connectionFailed"));
+    NSLog(@"[BLE] %@", L(@"api.connectionFailed"));
     _pendingBLEOperation = BLEPendingNone;
-    [self showAlert:L(@"connectionFailed") message:@"Could not connect to the BLE device."];
+    [self showAlert:L(@"api.connectionFailed") message:L(@"api.connectionFailed")];
 }
 
 - (void)disconnectPeripheral:(CBPeripheral *)peripheral {
@@ -302,6 +261,13 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
                    uploadProgress:nil
                  downloadProgress:nil
                 completionHandler:^(NSURLResponse *response, id responseObject, NSError *error) {
+        if (error) {
+            NSLog(@"[HTTP] API Token network error: %@", error.localizedDescription);
+            [self showAlert:L(@"api.getTokenError") message:[NSString stringWithFormat:L(@"api.networkError"), error.localizedDescription]];
+            [MBProgressHUD hideHUDForView:self.view animated:YES];
+            return;
+        }
+
         NSString *responseStr = [[NSString alloc] initWithData:responseObject encoding:NSUTF8StringEncoding];
         NSLog(@"[HTTP] API Token Response: %@", responseStr);
 
@@ -316,17 +282,17 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
             _expiresTime = [NSString stringWithFormat:@"%@", tokenData[@"expiresTime"]];
             NSLog(@"[HTTP] API Token: %@", _platformApiToken);
 
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:L(@"apiTokenTitle")
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:L(@"api.apiTokenTitle")
                                                                            message:_platformApiToken
                                                                     preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:L(@"ok")
+            [alert addAction:[UIAlertAction actionWithTitle:L(@"api.ok")
                                                       style:UIAlertActionStyleDefault
                                                     handler:nil]];
             [self presentViewController:alert animated:YES completion:nil];
         } else {
-            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"checkNetwork");
+            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"api.checkNetwork");
             NSLog(@"[HTTP] Error: %@", msg);
-            [self showAlert:L(@"getTokenError") message:msg];
+            [self showAlert:L(@"api.getTokenError") message:msg];
         }
 
         [MBProgressHUD hideHUDForView:self.view animated:YES];
@@ -343,13 +309,13 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
 
     if (!_platformApiToken || [_platformApiToken isEqualToString:@"(null)"]) {
         NSLog(@"[DEBUG] No platform API token.");
-        [self showAlert:@"Step Required" message:@"Get API Token first (Step 1)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needToken")];
         return;
     }
 
     if (!_bluetoothAddress || [_bluetoothAddress isEqualToString:@"(null)"]) {
         NSLog(@"[DEBUG] No Bluetooth address.");
-        [self showAlert:@"Step Required" message:@"Select a device first (Step 2)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needDevice")];
         return;
     }
 
@@ -387,6 +353,13 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
                    uploadProgress:nil
                  downloadProgress:nil
                 completionHandler:^(NSURLResponse *response, id responseObject, NSError *error) {
+        if (error) {
+            NSLog(@"[HTTP] Bind network error: %@", error.localizedDescription);
+            [self showAlert:L(@"api.addDeviceInfoError") message:[NSString stringWithFormat:L(@"api.networkError"), error.localizedDescription]];
+            [MBProgressHUD hideHUDForView:self.view animated:YES];
+            return;
+        }
+
         NSString *responseStr = [[NSString alloc] initWithData:responseObject encoding:NSUTF8StringEncoding];
         NSLog(@"[HTTP] Bind Response: %@", responseStr);
      
@@ -404,12 +377,12 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
                              info[@"createBy"], info[@"createTime"], info[@"environmentType"],
                              info[@"iccid"], _serialNumber, _typeId];
 
-            [self showAlert:L(@"deviceInfoTitle") message:msg];
+            [self showAlert:L(@"api.deviceInfoTitle") message:msg];
         } else {
-            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"checkNetwork");
+            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"api.checkNetwork");
             NSLog(@"[HTTP] Bind failed: %@", msg);
-            NSString *hint = [NSString stringWithFormat:@"%@\n\nIf device is already bound, use Step 4 (Query) instead.", msg];
-            [self showAlert:L(@"addDeviceInfoError") message:hint];
+            NSString *hint = [NSString stringWithFormat:@"%@\n\n%@", msg, L(@"step.alreadyBound")];
+            [self showAlert:L(@"api.addDeviceInfoError") message:hint];
         }
 
         [MBProgressHUD hideHUDForView:self.view animated:YES];
@@ -420,12 +393,12 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
     NSLog(@"[HTTP] Fetching device info...");
 
     if (!_platformApiToken || [_platformApiToken isEqualToString:@"(null)"]) {
-        [self showAlert:@"Step Required" message:@"Get API Token first (Step 1)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needToken")];
         return;
     }
 
     if (!_bluetoothAddress || [_bluetoothAddress isEqualToString:@"(null)"]) {
-        [self showAlert:@"Step Required" message:@"Select a device first (Step 2)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needDevice")];
         return;
     }
 
@@ -454,6 +427,13 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
                    uploadProgress:nil
                  downloadProgress:nil
                 completionHandler:^(NSURLResponse *response, id responseObject, NSError *error) {
+        if (error) {
+            NSLog(@"[HTTP] Device info network error: %@", error.localizedDescription);
+            [self showAlert:L(@"api.deviceInfoError") message:[NSString stringWithFormat:L(@"api.networkError"), error.localizedDescription]];
+            [MBProgressHUD hideHUDForView:self.view animated:YES];
+            return;
+        }
+
         NSString *responseStr = [[NSString alloc] initWithData:responseObject encoding:NSUTF8StringEncoding];
         NSLog(@"[HTTP] Device Info Response: %@", responseStr);
 
@@ -470,11 +450,11 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
                              info[@"createBy"], info[@"createTime"], info[@"environmentType"],
                              info[@"iccid"], _serialNumber, _typeId];
 
-            [self showAlert:L(@"deviceInfoTitle") message:msg];
+            [self showAlert:L(@"api.deviceInfoTitle") message:msg];
         } else {
-            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"checkNetwork");
+            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"api.checkNetwork");
             NSLog(@"[HTTP] Device info error: %@", msg);
-            [self showAlert:L(@"deviceInfoError") message:msg];
+            [self showAlert:L(@"api.deviceInfoError") message:msg];
         }
 
         [MBProgressHUD hideHUDForView:self.view animated:YES];
@@ -485,29 +465,29 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
     NSLog(@"[BLE] Connecting to device...");
 
     if (!_platformApiToken || [_platformApiToken isEqualToString:@"(null)"]) {
-        [self showAlert:@"Step Required" message:@"Get API Token first (Step 1)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needToken")];
         return;
     }
 
     if (!_bluetoothAddress || [_bluetoothAddress isEqualToString:@"(null)"]) {
-        [self showAlert:@"Step Required" message:@"Select a device first (Step 2)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needDevice")];
         return;
     }
 
     if (!_serialNumber || !_typeId) {
-        [self showAlert:@"Step Required" message:@"Bind or Query device first (Step 3/4)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needBind")];
         return;
     }
 
     if (!_peripheral) {
-        [self showAlert:@"Step Required" message:@"Select a device first (Step 2)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needDevice")];
         return;
     }
 
     _tokenHandshakeComplete = NO;
     NSLog(@"[BLE] Will connect to peripheral: %@", _peripheral);
 
-    [self showProgress:@"Connecting to device..."];
+    [self showProgress:L(@"hud.connecting")];
 
     _babyMgr = [HKBabyBluetoothManager sharedManager];
     _babyMgr.delegate = self;
@@ -517,12 +497,12 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
     NSLog(@"[HTTP] Sending unlock command...");
 
     if (!_babyMgr || !_peripheral || _peripheral.state != CBPeripheralStateConnected) {
-        [self showAlert:@"Step Required" message:@"Connect to device first (Step 5)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needConnect")];
         return;
     }
 
     if (!_tokenHandshakeComplete) {
-        [self showAlert:@"Step Required" message:@"Token handshake not complete. Wait for BLE handshake or reconnect (Step 5)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needHandshake")];
         return;
     }
 
@@ -534,12 +514,12 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
     NSLog(@"[HTTP] Sending lock command...");
 
     if (!_babyMgr || !_peripheral || _peripheral.state != CBPeripheralStateConnected) {
-        [self showAlert:@"Step Required" message:@"Connect to device first (Step 5)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needConnect")];
         return;
     }
 
     if (!_tokenHandshakeComplete) {
-        [self showAlert:@"Step Required" message:@"Token handshake not complete. Wait for BLE handshake or reconnect (Step 5)"];
+        [self showAlert:L(@"step.required") message:L(@"step.needHandshake")];
         return;
     }
 
@@ -559,12 +539,12 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:L(@"ok") style:UIAlertActionStyleDefault handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:L(@"api.ok") style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)sendLockCommandWithURL:(NSString *)urlStr {
-    [self showProgress:@"Requesting command..."];
+    [self showProgress:L(@"hud.sendingCommand")];
 
     NSMutableDictionary *params = [NSMutableDictionary dictionary];
     [params setJsonValue:_bluetoothAddress key:@"bluetoothAddress"];
@@ -609,7 +589,7 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
         if (error) {
             NSLog(@"[HTTP] Network error: %@", error.localizedDescription);
             NSString *detail = [NSString stringWithFormat:@"Network error: %@\n\nURL: %@", error.localizedDescription, urlStr];
-            [self showAlert:@"Command Failed" message:detail];
+            [self showAlert:L(@"cmd.commandFailed") message:detail];
             [MBProgressHUD hideHUDForView:self.view animated:YES];
             return;
         }
@@ -620,15 +600,15 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
 
         if ([state isEqualToString:@"200"]) {
             NSLog(@"[HTTP] Command SUCCESS — data: %@", json[@"data"]);
-            [self showProgress:@"Sending to device..."];
+            [self showProgress:L(@"hud.sendingCommand")];
             [self functionUnsend:json[@"data"]];
         } else {
-            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"checkNetwork");
+            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"api.checkNetwork");
             NSLog(@"[HTTP] Lock/unlock command failed: code=%@, msg=%@", state, msg);
             NSString *detail = [NSString stringWithFormat:
                 @"Code: %@\nMessage: %@\n\n— Request —\nURL: %@\nBT: %@\nSN: %@\ntypeId: %@\ndeviceToken: %@",
                 state, msg, urlStr, _bluetoothAddress, _serialNumber, _typeId, _deviceToken];
-            [self showAlert:@"Command Failed" message:detail];
+            [self showAlert:L(@"cmd.commandFailed") message:detail];
         }
 
         [MBProgressHUD hideHUDForView:self.view animated:YES];
@@ -715,7 +695,7 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
 
         if (error) {
             NSLog(@"[HTTP] Decrypt network error: %@", error.localizedDescription);
-            [self showAlert:@"Decrypt Failed" message:error.localizedDescription];
+            [self showAlert:L(@"cmd.decryptFailed") message:error.localizedDescription];
             _pendingBLEOperation = BLEPendingNone;
             return;
         }
@@ -733,19 +713,19 @@ typedef NS_ENUM(NSInteger, BLEPendingOperation) {
 
             if (op == BLEPendingTokenHandshake) {
                 _tokenHandshakeComplete = YES;
-                NSString *info = [NSString stringWithFormat:@"Token handshake complete!\n\nBattery: %@\nUnlocking: %@",
+                NSString *info = [NSString stringWithFormat:L(@"cmd.handshakeComplete"),
                     decryptData[@"battery"] ?: @"?", decryptData[@"isUnlocking"] ?: @"?"];
-                [self showAlert:@"Handshake OK" message:info];
+                [self showAlert:L(@"cmd.handshakeOK") message:info];
             } else {
-                NSString *action = (op == BLEPendingUnlock) ? @"Unlock" : @"Lock";
-                NSString *info = [NSString stringWithFormat:@"%@ command sent!\n\nBattery: %@\nUnlocking: %@",
+                NSString *action = (op == BLEPendingUnlock) ? L(@"cmd.unlock") : L(@"cmd.lock");
+                NSString *info = [NSString stringWithFormat:L(@"cmd.actionDetail"),
                     action, decryptData[@"battery"] ?: @"?", decryptData[@"isUnlocking"] ?: @"?"];
-                [self showAlert:[NSString stringWithFormat:@"%@ Success", action] message:info];
+                [self showAlert:[NSString stringWithFormat:L(@"cmd.actionSuccess"), action] message:info];
             }
         } else {
-            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"checkNetwork");
+            NSString *msg = json[@"message"] ?: json[@"msg"] ?: L(@"api.checkNetwork");
             NSLog(@"[HTTP] Decrypt failed: code=%@, msg=%@", state, msg);
-            [self showAlert:@"Decrypt Failed" message:[NSString stringWithFormat:@"Code: %@\n%@\n\nlockCommand: %@", state, msg, lockCommand]];
+            [self showAlert:L(@"cmd.decryptFailed") message:[NSString stringWithFormat:@"Code: %@\n%@\n\nlockCommand: %@", state, msg, lockCommand]];
         }
 
         _pendingBLEOperation = BLEPendingNone;

@@ -7,6 +7,7 @@
 //
 
 #import "HKBabyBluetoothManager.h"
+#import "QIUILocalization.h"
 
 @interface HKBabyBluetoothManager ()
 
@@ -17,42 +18,6 @@
 @property (nonatomic, strong) CBPeripheral     *currentPeripheral;
 
 @end
-
-#pragma mark - Localized Message Macro
-
-#define L(key) LocalizedMessage(key)
-
-static NSString *LocalizedMessage(NSString *key) {
-    NSDictionary *en = @{
-        @"connectSuccess": @"[BLE] Connected successfully.",
-        @"connectFail": @"[BLE] Failed to connect.",
-        @"disconnect": @"[BLE] Disconnected from device: %@",
-        @"writeFail": @"[BLE] Write failed. Characteristic not found.",
-        @"scanStarted": @"[BLE] Started scanning...",
-        @"scanStopped": @"[BLE] Stopped scanning.",
-        @"deviceDiscovered": @"[BLE] Discovered device: %@ RSSI: %@",
-        @"writeSent": @"[BLE] Sent data to peripheral.",
-        @"readValue": @"[BLE] Received data: %@",
-    };
-
-    NSDictionary *zh = @{
-        @"connectSuccess": @"[蓝牙] 连接成功。",
-        @"connectFail": @"[蓝牙] 连接失败。",
-        @"disconnect": @"[蓝牙] 与设备断开连接：%@",
-        @"writeFail": @"[蓝牙] 写入失败，特征值为空。",
-        @"scanStarted": @"[蓝牙] 开始扫描...",
-        @"scanStopped": @"[蓝牙] 停止扫描。",
-        @"deviceDiscovered": @"[蓝牙] 发现设备：%@ 信号：%@",
-        @"writeSent": @"[蓝牙] 已发送数据到设备。",
-        @"readValue": @"[蓝牙] 接收到数据：%@",
-    };
-
-    NSString *lang = [[NSLocale preferredLanguages].firstObject lowercaseString];
-    if ([lang hasPrefix:@"zh"]) {
-        return zh[key] ?: en[key] ?: key;
-    }
-    return en[key] ?: key;
-}
 
 @implementation HKBabyBluetoothManager
 
@@ -126,7 +91,7 @@ static NSString *LocalizedMessage(NSString *key) {
     BabyRhythm *rhythm = [[BabyRhythm alloc] init];
 
     [self.babyBluetooth setBlockOnConnectedAtChannel:channelOnPeropheralView block:^(CBCentralManager *central, CBPeripheral *peripheral) {
-        NSLog(@"%@", L(@"connectSuccess"));
+        NSLog(@"%@", L(@"ble.connectSuccess"));
         dispatch_async(dispatch_get_main_queue(), ^{
             if ([weakSelf respondsToSelector:@selector(connectSuccess)]) {
                 [weakSelf connectSuccess];
@@ -135,7 +100,7 @@ static NSString *LocalizedMessage(NSString *key) {
     }];
 
     [self.babyBluetooth setBlockOnFailToConnectAtChannel:channelOnPeropheralView block:^(CBCentralManager *central, CBPeripheral *peripheral, NSError *error) {
-        NSLog(@"%@", L(@"connectFail"));
+        NSLog(@"%@", L(@"ble.connectFail"));
         dispatch_async(dispatch_get_main_queue(), ^{
             if ([weakSelf respondsToSelector:@selector(connectFailed)]) {
                 [weakSelf connectFailed];
@@ -144,7 +109,7 @@ static NSString *LocalizedMessage(NSString *key) {
     }];
 
     [self.babyBluetooth setBlockOnDisconnectAtChannel:channelOnPeropheralView block:^(CBCentralManager *central, CBPeripheral *peripheral, NSError *error) {
-        NSLog([NSString stringWithFormat:L(@"disconnect"), peripheral.name ?: @"<unknown>"]);
+        NSLog([NSString stringWithFormat:L(@"ble.disconnect"), peripheral.name ?: @"<unknown>"]);
         dispatch_async(dispatch_get_main_queue(), ^{
             if ([weakSelf respondsToSelector:@selector(disconnectPeripheral:)]) {
                 [weakSelf disconnectPeripheral:peripheral];
@@ -198,13 +163,13 @@ static NSString *LocalizedMessage(NSString *key) {
 }
 
 - (void)startScanPeripheral {
-    NSLog(@"%@", L(@"scanStarted"));
+    NSLog(@"%@", L(@"ble.scanStarted"));
     self.babyBluetooth.scanForPeripherals().begin();
     
 }
 
 - (void)stopScanPeripheral {
-    NSLog(@"%@", L(@"scanStopped"));
+    NSLog(@"%@", L(@"ble.scanStopped"));
     [self.peripheralArr removeAllObjects];
     [self.babyBluetooth cancelScan];
 }
@@ -220,7 +185,7 @@ static NSString *LocalizedMessage(NSString *key) {
     info.RSSI = RSSI;
     [self.peripheralArr addObject:info];
 
-    NSLog(L(@"deviceDiscovered"), peripheral.name ?: @"<unknown>", RSSI);
+    NSLog(L(@"ble.deviceDiscovered"), peripheral.name ?: @"<unknown>", RSSI);
 
     if ([self.delegate respondsToSelector:@selector(getScanResultPeripherals:)]) {
         [self.delegate getScanResultPeripherals:self.peripheralArr];
@@ -287,18 +252,18 @@ static NSString *LocalizedMessage(NSString *key) {
 
 - (void)write:(NSData *)msgData {
     if (!self.writeCharacteristic) {
-        NSLog(@"%@", L(@"writeFail"));
+        NSLog(@"%@", L(@"ble.writeFail"));
         [[NSNotificationCenter defaultCenter] postNotificationName:@"refishWriteUUIDString" object:nil];
         return;
     }
 
     [self.currentPeripheral writeValue:msgData forCharacteristic:self.writeCharacteristic type:CBCharacteristicWriteWithoutResponse];
-    NSLog(@"%@", L(@"writeSent"));
+    NSLog(@"%@", L(@"ble.writeSent"));
 }
 
 - (void)readData:(NSData *)valueData {
     NSString *hexString = [valueData description];
-    NSLog(L(@"readValue"), hexString);
+    NSLog(L(@"ble.readValue"), hexString);
     if ([self.delegate respondsToSelector:@selector(readData:)]) {
         [self.delegate readData:valueData];
     }

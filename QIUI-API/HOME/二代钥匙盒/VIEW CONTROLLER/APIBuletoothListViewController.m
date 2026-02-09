@@ -9,42 +9,7 @@
 #import "APIBuletoothListViewController.h"
 #import "BuletoothListCell.h"
 #import "HKBabyBluetoothManager.h"
-
-#pragma mark - Localized Strings
-
-static NSDictionary *LocalizedMessages() {
-    return @{
-        @"en": @{
-            @"viewLoaded": @"[BLE View] Loaded",
-            @"startScan": @"[BLE] Started scanning",
-            @"stopScan": @"[BLE] Stopped scanning",
-            @"bluetoothClosed": @"[BLE] System Bluetooth OFF",
-            @"bluetoothOpen": @"[BLE] System Bluetooth ON",
-            @"rowSelected": @"[BLE] Row selected, stopping scan",
-            @"macExtracted": @"[BLE] Extracted MAC: %@",
-            @"peripheralAdded": @"[BLE] Peripheral added to list"
-        },
-        @"zh-Hans": @{
-            @"viewLoaded": @"[蓝牙视图] 已加载",
-            @"startScan": @"[蓝牙] 开始扫描",
-            @"stopScan": @"[蓝牙] 停止扫描",
-            @"bluetoothClosed": @"[蓝牙] 系统蓝牙关闭",
-            @"bluetoothOpen": @"[蓝牙] 系统蓝牙开启",
-            @"rowSelected": @"[蓝牙] 已选择行，停止扫描",
-            @"macExtracted": @"[蓝牙] 提取的MAC地址: %@",
-            @"peripheralAdded": @"[蓝牙] 外设已添加至列表"
-        }
-    };
-}
-
-static NSString *L(NSString *key) {
-    NSString *lang = [[[NSLocale preferredLanguages] firstObject] lowercaseString];
-    NSDictionary *messages = LocalizedMessages()[@"en"]; // Default
-    if ([lang hasPrefix:@"zh"]) {
-        messages = LocalizedMessages()[@"zh-Hans"];
-    }
-    return messages[key] ?: key;
-}
+#import "QIUILocalization.h"
 
 #pragma mark - Implementation
 
@@ -60,7 +25,7 @@ static NSString *L(NSString *key) {
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    NSLog(@"%@", L(@"viewLoaded"));
+    NSLog(@"%@", L(@"scan.viewLoaded"));
 
     _dataSource = [[NSMutableArray alloc] init];
     self.tableView.dataSource = self;
@@ -73,13 +38,13 @@ static NSString *L(NSString *key) {
     _babyMgr = [HKBabyBluetoothManager sharedManager];
     _babyMgr.delegate = self;
 
-    NSLog(@"%@", L(@"startScan"));
+    NSLog(@"%@", L(@"scan.startScan"));
     [_babyMgr startScanPeripheral];
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
-    NSLog(@"%@", L(@"stopScan"));
+    NSLog(@"%@", L(@"scan.stopScan"));
     [_babyMgr stopScanPeripheral];
 }
 
@@ -115,30 +80,23 @@ static NSString *L(NSString *key) {
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    NSLog(@"%@", L(@"rowSelected"));
+    NSLog(@"%@", L(@"scan.rowSelected"));
     [_babyMgr stopScanPeripheral];
 }
 
 #pragma mark - HKBabyBluetoothManageDelegate
 
 - (void)systemBluetoothClose {
-    NSLog(@"%@", L(@"bluetoothClosed"));
+    NSLog(@"%@", L(@"scan.bluetoothClosed"));
 }
 
 - (void)sysytemBluetoothOpen {
-    NSLog(@"%@", L(@"bluetoothOpen"));
+    NSLog(@"%@", L(@"scan.bluetoothOpen"));
     [_babyMgr startScanPeripheral];
 }
 
 - (void)getScanResultPeripherals:(NSArray *)peripheralInfoArr {
-    NSDictionary *languageDict = LocalizedMessages();
-    NSString *langCode = [[[NSLocale preferredLanguages] firstObject] lowercaseString];
-    NSDictionary *msg = languageDict[@"en"];
-    if ([langCode hasPrefix:@"zh"]) {
-        msg = languageDict[@"zh-Hans"];
-    }
-
-    NSLog(@"[BLE] %@", msg[@"scanningDevices"]);
+    NSLog(@"%@", L(@"scan.scanningDevices"));
 
     dispatch_async(dispatch_get_main_queue(), ^{
         if (self.dataSource.count > 0) {
@@ -148,7 +106,7 @@ static NSString *L(NSString *key) {
         for (HKPeripheralInfo *info in peripheralInfoArr) {
             NSData *data = info.advertisementData[@"kCBAdvDataManufacturerData"];
             if (!data || data.length < 8) {
-                NSLog(@"[BLE] %@", msg[@"noManufacturerData"]);
+                NSLog(@"[BLE] %@", L(@"scan.noManufacturerData"));
                 continue;
             }
 
@@ -182,18 +140,18 @@ static NSString *L(NSString *key) {
                                bytesAry[3], bytesAry[4], bytesAry[5]];
                 }
 
-                NSLog(@"[BLE] %@: %@", msg[@"foundPeripheral"], macAddr);
+                NSLog(@"[BLE] %@: %@", L(@"scan.foundPeripheral"), macAddr);
 
                 NSMutableDictionary *dic = [[NSMutableDictionary alloc] init];
                 dic[@"bluetoothAddress"] = macAddr;
                 dic[@"peripheralInfo"] = info;
                 [self.dataSource addObject:dic];
             } else {
-                NSLog(@"[BLE] %@", msg[@"invalidMACData"]);
+                NSLog(@"[BLE] %@", L(@"scan.invalidMACData"));
             }
         }
 
-        NSLog(@"[BLE] %@", msg[@"reloadingTable"]);
+        NSLog(@"[BLE] %@", L(@"scan.reloadingTable"));
         [self.tableView reloadData];
     });
 }

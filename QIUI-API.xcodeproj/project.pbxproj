@@ -27,6 +27,7 @@
 		04D9072C2D5DD53900861ABB /* APIBuletoothListViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 04D907292D5DD53900861ABB /* APIBuletoothListViewController.m */; };
 		04D907312D5DDC7300861ABB /* BuletoothListCell.xib in Resources */ = {isa = PBXBuildFile; fileRef = 04D907302D5DDC7300861ABB /* BuletoothListCell.xib */; };
 		04D907322D5DDC7300861ABB /* BuletoothListCell.m in Sources */ = {isa = PBXBuildFile; fileRef = 04D9072F2D5DDC7300861ABB /* BuletoothListCell.m */; };
+		AA00000126020800000A0001 /* QIUILocalization.m in Sources */ = {isa = PBXBuildFile; fileRef = AA00000126020800000A0003 /* QIUILocalization.m */; };
 		E6D57FBF0C3179567D88852B /* libPods-QIUI-API.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 03DE60837BFBD419A6322A3E /* libPods-QIUI-API.a */; };
 /* End PBXBuildFile section */
 
@@ -83,6 +84,8 @@
 		04D9072E2D5DDC7300861ABB /* BuletoothListCell.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BuletoothListCell.h; sourceTree = "<group>"; };
 		04D9072F2D5DDC7300861ABB /* BuletoothListCell.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BuletoothListCell.m; sourceTree = "<group>"; };
 		04D907302D5DDC7300861ABB /* BuletoothListCell.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = BuletoothListCell.xib; sourceTree = "<group>"; };
+		AA00000126020800000A0002 /* QIUILocalization.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QIUILocalization.h; sourceTree = "<group>"; };
+		AA00000126020800000A0003 /* QIUILocalization.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = QIUILocalization.m; sourceTree = "<group>"; };
 		B8D2C347587FC292C34495DE /* Pods-QIUI-API.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-QIUI-API.release.xcconfig"; path = "Target Support Files/Pods-QIUI-API/Pods-QIUI-API.release.xcconfig"; sourceTree = "<group>"; };
 		ECD7E1CFAFB1E5B61CFC3B37 /* Pods-QIUI-API.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-QIUI-API.debug.xcconfig"; path = "Target Support Files/Pods-QIUI-API/Pods-QIUI-API.debug.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -220,6 +223,8 @@
 		04D907172D5D97F000861ABB /* Manager */ = {
 			isa = PBXGroup;
 			children = (
+				AA00000126020800000A0002 /* QIUILocalization.h */,
+				AA00000126020800000A0003 /* QIUILocalization.m */,
 				04C791FB2D5EE92400C02514 /* AES加密方式 */,
 				04D907252D5DD17500861ABB /* 蓝牙 */,
 				04D9071C2D5D981B00861ABB /* Json处理 */,
@@ -460,6 +465,7 @@
 				04D907262D5DD17500861ABB /* HKPeripheralInfo.m in Sources */,
 				04D9072C2D5DD53900861ABB /* APIBuletoothListViewController.m in Sources */,
 				04D907272D5DD17500861ABB /* HKBabyBluetoothManager.m in Sources */,
+				AA00000126020800000A0001 /* QIUILocalization.m in Sources */,
 				0496CCF22D5C3C410037EB13 /* AppDelegate.m in Sources */,
 				0496CD032D5C3C420037EB13 /* main.m in Sources */,
 			);
