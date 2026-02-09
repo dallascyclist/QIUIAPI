@@ -10,6 +10,8 @@ This is a **DallasCyclist** project. The local git config is set to:
 
 **NEVER use the `doug-davis-teliax` account for commits, pushes, or any git operations in this repo.**
 
+- **Remote**: `git@github.com-personal:dallascyclist/QIUI-API.git` (uses `github.com-personal` SSH alias mapped to `~/.ssh/id_ed25519_5ea1ff40@opayq.com`)
+
 ## Project Overview
 
 QIUI-API is an **Objective-C iOS demo app** for the QIUI OpenAPI platform. It demonstrates connecting to QIUI Bluetooth hardware devices (smart locks/key pods) via BLE, authenticating through the QIUI cloud API, and sending lock/unlock commands. This is a reference implementation for third-party developers integrating QIUI devices.
