@@ -37,6 +37,7 @@ HOME/二代钥匙盒/          # UI layer ("2nd Gen Key Pod")
   VIEW/                   # BuletoothListCell (table cell + XIB)
 
 Manager/
+  QIUILocalization.h/.m   # Singleton localization — bilingual string catalog (zh-Hans + en)
   蓝牙/HKBLE/             # HKBabyBluetoothManager — singleton BLE manager
                           # HKPeripheralInfo — peripheral model
   AES加密方式/             # AESCipher — AES-256-CBC encryption (currently disabled)
@@ -136,11 +137,51 @@ App                         Cloud API                      BLE Device
 | MBProgressHUD | 1.2.0 | Loading indicators |
 | SBJson | 5.0.3 | JSON serialization |
 
+## Localization
+
+All bilingual strings (UI alerts, HUD progress text, console log messages) are managed by the `QIUILocalization` singleton.
+
+### Usage
+
+```objc
+#import "QIUILocalization.h"
+
+// The L() macro is a drop-in convenience:
+NSString *msg = L(@"api.checkNetwork");     // → "请检查网络连接是否正常" or "Please check your network connection."
+NSLog(L(@"ble.deviceDiscovered"), name, rssi); // Format strings with %@ work normally
+```
+
+### How It Works
+
+- **Singleton**: `[QIUILocalization shared]` — initialized on first access
+- **Language detection**: Runs once in `init`, checks `[NSLocale preferredLanguages]`. Prefix `zh` → `zh-Hans`, everything else → `en`. Cached for the session.
+- **Fallback chain**: `detected_lang[key]` → `zh-Hans[key]` → raw key. Chinese is the default/complete language because the codebase and API are Chinese-first.
+- **`L()` macro**: Defined in `QIUILocalization.h` as `#define L(key) [[QIUILocalization shared] localizedString:(key)]`. Imported by all source files.
+
+### String Key Prefixes
+
+| Prefix | Source file | Description |
+|--------|------------|-------------|
+| `ble.*` | HKBabyBluetoothManager | BLE connection/read/write log messages |
+| `scan.*` | APIBuletoothListViewController | Scan view log messages |
+| `api.*` | APIHomeViewController | Network result / UI alert messages |
+| `step.*` | APIHomeViewController | Prerequisite validation alerts |
+| `cmd.*` | APIHomeViewController | Command result alerts (success/fail) |
+| `hud.*` | APIHomeViewController | MBProgressHUD status text |
+
+### Adding Strings
+
+Add new keys to both `zh-Hans` and `en` dictionaries in `QIUILocalization.m`. Follow the prefix convention. Missing keys in `en` will fall through to `zh-Hans` automatically.
+
+### Adding a New Language
+
+Add a third top-level key (e.g., `@"ja"`) to the `_strings` dictionary in `QIUILocalization.m`. Partial translations are fine — missing keys fall through to `zh-Hans`. Update `detectLanguage` to map the new language prefix.
+
 ## Important Notes
 
 - **Chinese folder names**: Directory names use Chinese characters (蓝牙 = Bluetooth, AES加密方式 = AES encryption, Json处理 = JSON handling, 二代钥匙盒 = 2nd Gen Key Pod). Use exact names in file paths.
 - **Encryption disabled**: AES encryption for Bluetooth addresses was intentionally removed (commit "取消加解密"). The `EncryptedBluetoothAddress()` function exists but its output is not used — plain MAC addresses are sent instead.
-- **Bilingual logging**: Both `APIHomeViewController` and `HKBabyBluetoothManager` use English `[BLE]`/`[HTTP]` prefix logging. The localization helper `L()` supports `en` and `zh-Hans`.
+- **Localization**: All user-facing and log strings are centralized in `QIUILocalization` singleton (`Manager/QIUILocalization.h/.m`). See **Localization** section below for details.
 - **XIB outlet mismatch**: The XIB has 8 buttons but only 7 `btn` IBOutlets (`btn1`–`btn7`). Button 4 (visual, "Query Device") has `selectorBtn4` action but NO `btn4` outlet — `btn4` outlet is wired to visual button 5 instead. **Do not set button titles via outlets** — use the XIB directly or find buttons by tag/action. The `selectorBtnN:` actions ARE correctly wired 1:1.
 - **Unused code**: `ViewController.h/m` (root) is unused. `Classes/JTNavigationController/` is empty.
 - **API documentation**: `Docs/` contains 18 PDF files covering each API endpoint (API Token, Lock, Unlock, MQTT, Scheduled operations, etc.).
